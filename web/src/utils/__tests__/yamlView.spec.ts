@@ -28,10 +28,40 @@ const serverObject: K8sObject = {
   status: { readyReplicas: 2 },
 }
 
+// The apiserver reads manifests as YAML 1.1 (go-yaml v2): `on`, `off`, `yes`,
+// `no`, `y`, `n` are booleans, `0b11` and `1_000` are numbers, and a bare `on:`
+// key becomes `true`. Apply sends the editor text verbatim, so every string
+// must reach it quoted wherever 1.1 would read it as something else. `yaml`'s
+// 1.1 mode resolves exactly those scalars, which makes it the stand-in for the
+// apiserver's parser here.
+const asApiserverReads = (text: string): unknown => parse(text, { version: "1.1" })
+
+// What 1.1 would turn into a non-string if left bare, each of which is a string
+// in the object the API returned.
+const YAML11_TRAPS = ["on", "off", "On", "ON", "Off", "yes", "No", "y", "N", "0b11", "1_000"]
+
+function configMapWith(strings: string[]): K8sObject {
+  return {
+    apiVersion: "v1",
+    kind: "ConfigMap",
+    metadata: {
+      name: "cfg",
+      namespace: "default",
+      labels: Object.fromEntries(strings.map((s, i) => [`l${i}`, s])),
+    },
+    data: Object.fromEntries(strings.map((s, i) => [`k${i}`, s])),
+  }
+}
+
 describe("toYaml", () => {
   it("serializes an object to YAML that parses back unchanged", () => {
     const text = toYaml({ a: 1, b: ["x", "y"] })
     expect(parse(text)).toEqual({ a: 1, b: ["x", "y"] })
+  })
+
+  it("quotes strings YAML 1.1 would read as booleans or numbers", () => {
+    const object = configMapWith(YAML11_TRAPS)
+    expect(asApiserverReads(toYaml(object))).toEqual(object)
   })
 })
 
@@ -55,6 +85,45 @@ describe("toEditableYaml", () => {
     toEditableYaml(serverObject)
     expect(serverObject.status).toBeDefined()
     expect(serverObject.metadata?.resourceVersion).toBe("12345")
+  })
+
+  // The reported failure: `expected string, got &value.valueUnstructured{Value:true}`
+  // on Apply of a ConfigMap whose value is the string "on".
+  it("quotes strings YAML 1.1 would read as booleans or numbers", () => {
+    const object = configMapWith(YAML11_TRAPS)
+    const text = toEditableYaml(object)
+    expect(asApiserverReads(text)).toEqual(object)
+    expect(text).toContain('k0: "on"')
+    expect(text).toContain('l0: "on"')
+  })
+
+  it("quotes map keys the same way", () => {
+    const object: K8sObject = {
+      apiVersion: "v1",
+      kind: "ConfigMap",
+      metadata: { name: "cfg" },
+      data: { on: "1", off: "2", y: "3", plain: "4" },
+    }
+    expect(asApiserverReads(toEditableYaml(object))).toEqual(object)
+  })
+
+  it("leaves real booleans and numbers unquoted", () => {
+    const object: K8sObject = {
+      apiVersion: "apps/v1",
+      kind: "Deployment",
+      metadata: { name: "web" },
+      spec: { replicas: 3, paused: true, ratio: 0.5, template: { enabled: false } },
+    }
+    const text = toEditableYaml(object)
+    expect(text).toContain("replicas: 3")
+    expect(text).toContain("paused: true")
+    expect(text).toContain("ratio: 0.5")
+    expect(text).toContain("enabled: false")
+    expect(asApiserverReads(text)).toEqual(object)
+  })
+
+  it("does not add a %YAML directive to the manifest", () => {
+    expect(toEditableYaml(serverObject)).not.toMatch(/^%YAML|^---/m)
   })
 })
 
@@ -168,6 +237,19 @@ describe("toDecodedSecretYaml / encodeSecretYaml", () => {
     const data = JSON.parse(`{"__proto__": "${encodeBase64Utf8("x")}"}`) as Record<string, string>
     const back = parse(encodeSecretYaml(toDecodedSecretYaml(secretWith(data)))) as Record<string, unknown>
     expect(Object.keys(back.data as object)).toEqual(["__proto__"])
+  })
+
+  // The decoded view is re-serialized by `encodeSecretYaml`, and that text is
+  // what the apiserver gets: everything outside `data` must survive 1.1 as well.
+  it("quotes 1.1-ambiguous strings in the decoded view and in what is sent", () => {
+    const secret = secretWith({ flag: encodeBase64Utf8("on") })
+    secret.metadata = { ...secret.metadata, labels: { enabled: "on", legacy: "yes" } }
+    const decoded = toDecodedSecretYaml(secret)
+    expect(decoded).toContain('flag: "on"')
+
+    const sent = asApiserverReads(encodeSecretYaml(decoded)) as K8sObject
+    expect(sent.metadata?.labels).toEqual({ enabled: "on", legacy: "yes" })
+    expect(sent.data).toEqual({ flag: encodeBase64Utf8("on") })
   })
 
   it("leaves a Secret without data alone", () => {

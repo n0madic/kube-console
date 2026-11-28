@@ -2172,6 +2172,21 @@ only ever ages pods *out*, so no answer must not mean "hide".
   shared with `CreateResourceDialog`, to save one `EditorState.create` on a
   rare toggle. The draft survives the switch either way: it lives in the tab's
   ref, not in the view (only undo history, caret and scroll are lost).
+- **Every YAML the SPA writes is stringified as YAML 1.1** (`STRINGIFY_OPTIONS`
+  in `utils/yamlView.ts`, `version: "1.1"`), though the `yaml` library defaults
+  to 1.2. The apiserver parses what we send with go-yaml v2 — 1.1 — where
+  `on`/`off`/`yes`/`no`/`y`/`n` are booleans (and `0b11`, `1_000` numbers, a
+  bare `on:` key the key `true`), and Apply sends the editor text **verbatim**
+  (`application/apply-patch+yaml`). Under 1.2 the string "on" was shown bare and
+  applied as `true` (`expected string, got &value.valueUnstructured{Value:
+  true}`), and a ConfigMap with keys `on` and `y` failed on duplicate keys. The
+  1.1 schema makes the stringifier quote exactly those strings; it adds no
+  `%YAML` directive and leaves real booleans/numbers bare. Any new `stringify`
+  call must take the same options (the Secret path re-stringifies the whole
+  manifest in `encodeSecretYaml`, so it is covered too). `parse` stays 1.2 on
+  purpose: it only reads identity and the decoded-Secret draft, where a typed
+  bare `on` meaning the string "on" is the forgiving reading. Tests parse the
+  output with `{ version: "1.1" }` as the stand-in for the apiserver.
 - "Is the UI dark?" is **one composable**, `useDarkMode` (explicit preference,
   else the OS), read by `App.vue` (which toggles `.dark` on `<html>`) and by
   `CodeMirrorEditor` (whose theme Compartment watches it). `MediaQueryList.

@@ -5,9 +5,19 @@ import { parse, stringify } from "yaml"
 import type { K8sObject } from "@/api/types"
 import { base64ToBytes, bytesToBase64, encodeBase64Utf8, utf8OrNull } from "@/utils/base64"
 
+// Everything this module writes goes through here, and the version is the point.
+// The apiserver reads manifests as YAML 1.1 (go-yaml v2), where `on`/`off`/
+// `yes`/`no`/`y`/`n` are booleans (and `0b11`, `1_000` numbers); `yaml`
+// stringifies as 1.2 by default, where they are plain strings and come out
+// bare. Apply sends the editor text verbatim, so a string "on" shown as `on`
+// was applied as `true` — "expected string, got true" — and a key `on:` as the
+// key `true`. The 1.1 schema makes the stringifier quote every string the
+// apiserver would resolve to something else. It adds no `%YAML` directive.
+const STRINGIFY_OPTIONS = { indent: 2, version: "1.1" } as const
+
 /** Serialize an object to YAML for the read-only view (as returned by API). */
 export function toYaml(obj: unknown): string {
-  return stringify(obj, { indent: 2 })
+  return stringify(obj, STRINGIFY_OPTIONS)
 }
 
 /** Deep copy of `obj` without the server-managed fields an apply must not claim. */
@@ -30,7 +40,7 @@ function editableClone(obj: K8sObject): K8sObject {
  * fields so the apply patch claims only meaningful ones.
  */
 export function toEditableYaml(obj: K8sObject): string {
-  return stringify(editableClone(obj), { indent: 2 })
+  return stringify(editableClone(obj), STRINGIFY_OPTIONS)
 }
 
 // `!!binary` is the standard YAML tag for bytes: the yaml library turns it into
@@ -57,7 +67,7 @@ export function toDecodedSecretYaml(obj: K8sObject): string {
       }),
     )
   }
-  return stringify(clone, { indent: 2, ...BINARY_TAGS })
+  return stringify(clone, { ...STRINGIFY_OPTIONS, ...BINARY_TAGS })
 }
 
 // `ArrayBuffer.isView`, not `instanceof Uint8Array`: what the yaml library
@@ -83,7 +93,7 @@ export function encodeSecretYaml(yamlText: string): string {
     throw new Error("The manifest must be a YAML object.")
   }
   const data = parsed.data
-  if (data === undefined || data === null) return stringify(parsed, { indent: 2 })
+  if (data === undefined || data === null) return stringify(parsed, STRINGIFY_OPTIONS)
   if (!isRecord(data)) {
     throw new Error("data must be a map of key: value.")
   }
@@ -94,7 +104,7 @@ export function encodeSecretYaml(yamlText: string): string {
       throw new Error(`data.${key} must be a string (or !!binary) — quote the value.`)
     }),
   )
-  return stringify({ ...parsed, data: encoded }, { indent: 2 })
+  return stringify({ ...parsed, data: encoded }, STRINGIFY_OPTIONS)
 }
 
 export interface ParsedManifest {
