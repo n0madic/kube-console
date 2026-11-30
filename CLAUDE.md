@@ -1512,12 +1512,18 @@ They — and `EventsCard` — reload on the **object's identity** (`watch(() =>
 props.object)`), not on `metadata.uid`: the detail object has no watch stream
 (`useResourceObject` is fetch + explicit refresh), so every Refresh / YAML apply
 / kind action hands over a new object with the same uid, and a uid key would
-leave child tables and events showing pre-action state. A **failed** refresh of
-the object already on screen keeps it (the error renders alongside); only a
-failure for a *different* target clears it (`loadedKey` in `useResourceObject`),
-because the whole tab area hangs off `object !== null` and nulling it on a
-transient 500 would unmount the detail view — and with it a live exec session or
-log stream.
+leave child tables and events showing pre-action state. A refresh — failed or
+merely in flight — of the object already on screen keeps it (the error renders
+alongside), because the whole tab area hangs off `object !== null` and nulling
+it on a Refresh click or a transient 500 would unmount the detail view — and
+with it a live exec session or log stream. A refresh for a *different* target
+(`loadedKey` in `useResourceObject`) clears the object **at once**, when the
+request starts, not when it lands or fails: the page renders `object` under the
+*new* target's header, and the old one lingering there for the length of a GET
+showed pod A's image chip, Overview and YAML as pod B's. The cost is that
+navigating between objects unmounts the tab area for the length of the load
+(`Loading...`) and the tab list collapses, so the page falls back to Overview —
+a new object starts there anyway.
 
 The Metadata card truncates long annotations to a 140-char prefix, but on a
 Secret it hides `kubectl.kubernetes.io/last-applied-configuration`

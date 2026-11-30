@@ -34,6 +34,23 @@ export function useResourceObject(getTarget: () => Target | null) {
     const gen = ++generation
     loading.value = true
     error.value = null
+    // The object on screen belongs to another target: drop it now, not when the
+    // new one arrives or fails. The page renders whatever `object` holds under
+    // the *new* target's header, so keeping the previous one meant a pod's
+    // image chip, Overview and YAML describing the wrong pod for as long as the
+    // request took — rendering the previous object's data under the new one's
+    // header is a lie, loaded or not.
+    //
+    // Refreshing the target already on screen is the opposite case and keeps
+    // its object: the detail view owns live children (a Pod's exec session, its
+    // log stream), and clearing the object unmounts them — a Refresh click, or
+    // a transient 500 on one, would kill the user's shell. Hence the catch
+    // below leaves the object alone: by then it is either that same target's or
+    // already gone.
+    if (loadedKey !== key) {
+      object.value = null
+      loadedKey = null
+    }
     try {
       const result = await getObject(target.ref, target.namespace, target.name)
       if (gen !== generation) return
@@ -42,16 +59,6 @@ export function useResourceObject(getTarget: () => Target | null) {
     } catch (e) {
       if (gen !== generation) return
       error.value = asApiError(e)
-      // A failed *refresh* of the object already on screen keeps it, showing
-      // the error alongside: the detail view owns live children (a Pod's exec
-      // session, its log stream), and clearing the object unmounts them — a
-      // transient 500 would kill the user's shell. A failed load of a
-      // different object still clears it, since rendering the previous
-      // object's data under the new one's header would be a lie.
-      if (loadedKey !== key) {
-        object.value = null
-        loadedKey = null
-      }
     } finally {
       if (gen === generation) loading.value = false
     }
