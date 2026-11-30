@@ -991,9 +991,9 @@ map per column set, never per cell (`cellTextClass(kind, value)` per cell). The
 neutral fallback is baked **into** that one class string, per the Tailwind order
 rule below — a static color utility beside a conditional one lets stylesheet
 order pick the winner — and it is `NEUTRAL_TEXT_CLASS` from `statusColors.ts`,
-not a literal, because `ResourceMiniTable` and `ObjectFieldTree` complete the
-same nullable `statusTextClass` answer and three copies of the string is how a
-repaint leaves some views behind. The plain (unlinked) cell renders `{{ text }}`
+not a literal, because `ResourceMiniTable`, `ObjectFieldTree` and
+`ContainersCard` complete the same nullable `statusTextClass` answer and four
+copies of the string is how a repaint leaves some views behind. The plain (unlinked) cell renders `{{ text }}`
 straight from the memo rather than through `FlexRender`: `accessorFn` is
 `cellText`, so the column def's `cell` renderer only ever produced that same
 string, at the cost of one component instance per cell per frame.
@@ -1286,6 +1286,35 @@ request is made, so no 401 arrives to run the global handler's redirect to
 until someone navigated away by hand. It covers the Pod that references no
 ConfigMap/Secret at all, too: its fetches would resolve instantly, but a
 disabled query does not run.
+
+Which image a Pod runs is shown twice, both from the Pod object the page
+already holds (`utils/podImages.ts`, pure; no extra request, no `includeObject`
+change — the list's Table rows carry metadata only and the Pod printer has no
+image column, so a list column would mean full objects for up to 5000 rows):
+`ContainersCard.vue` on Overview (Pod only, right under Metadata: container,
+full image, state, restarts, ephemeral/init marked) and a `PodImageSummary.vue`
+chip in the page header, which is outside the tab chain and so stays visible
+on Logs/Terminal/Env, where "which build is this?" actually comes up. The chip
+headlines the container `defaultContainerName` picks (the annotation, else the
+first regular one) with `shortImage` — registry dropped, a digest beside a tag
+dropped — plus `+N` for the other regular/ephemeral containers; the full
+`name: image` list, init included, is its `title`. A first path segment counts
+as a registry only with a dot or a port, or `localhost`: `team/app` keeps its
+namespace.
+
+Declared and running are told apart by the **digest**, not by comparing
+strings. `status.containerStatuses[].imageID` carries what the runtime resolved
+(`docker.io/library/nginx@sha256:…` under containerd, `docker-pullable://…`
+under docker), so the card shows `sha256:<12 hex>` under the spec image
+(searched for as `@sha256:[0-9a-f]{64}`, never parsed off a fixed prefix — the
+`@` is what keeps a locally built image's bare config id, `docker://sha256:…`,
+from being shown as a registry digest it can never equal) and omits it when the
+spec already pins exactly that digest. A "spec ≠ status"
+marker was deliberately not built: the runtime normalizes names
+(`nginx:1.27` → `docker.io/library/nginx:1.27`), so every pod would raise it.
+The state cell is colored by the **reason** alone (`CrashLoopBackOff`,
+`OOMKilled`) — `statusTextClass` matches whole words, so the label
+`Terminated: OOMKilled` as a whole would read as neutral.
 
 ### Logs
 

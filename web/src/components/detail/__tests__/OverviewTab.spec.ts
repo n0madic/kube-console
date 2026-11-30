@@ -11,6 +11,7 @@ vi.mock("@/composables/useDiscovery", () => ({
 
 import type { K8sObject } from "@/api/types"
 import ConditionsTable from "@/components/detail/ConditionsTable.vue"
+import ContainersCard from "@/components/detail/ContainersCard.vue"
 import ObjectFieldTree from "@/components/detail/ObjectFieldTree.vue"
 import OverviewTab from "@/components/detail/OverviewTab.vue"
 
@@ -89,5 +90,30 @@ describe("OverviewTab conditions/status interplay", () => {
     // The field ConditionsTable never shows must remain visible.
     expect(tree.text()).toContain("Observed Generation")
     expect(tree.text()).toContain("7")
+  })
+})
+
+describe("OverviewTab Containers card", () => {
+  const spec = { containers: [{ name: "app", image: "registry.io/team/app:1.2" }] }
+
+  it("shows the image of a Pod's container", () => {
+    const wrapper = mountOverview({ apiVersion: "v1", kind: "Pod", spec })
+    const card = wrapper.findComponent(ContainersCard)
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain("registry.io/team/app:1.2")
+  })
+
+  // The card is Pod-only: a Deployment's containers sit in a pod template, and
+  // its pods' images are not the object on screen.
+  it("is absent for other kinds, even ones carrying a containers list", () => {
+    for (const kind of ["Deployment", "Node", "ConfigMap"]) {
+      const wrapper = mountOverview({ apiVersion: "v1", kind, spec })
+      expect(wrapper.findComponent(ContainersCard).exists(), kind).toBe(false)
+    }
+  })
+
+  it("is absent for a same-named kind of another API group", () => {
+    const wrapper = mountOverview({ apiVersion: "example.com/v1", kind: "Pod", spec })
+    expect(wrapper.findComponent(ContainersCard).exists()).toBe(false)
   })
 })

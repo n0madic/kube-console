@@ -45,7 +45,9 @@ authorization model of its own.
   plain text, and is re-encoded to base64 on apply), related
   objects (owners, children, Service→Pods, Ingress→backends) and recent
   events.
-- **Pods**: environment variables resolved from `valueFrom`/`envFrom`
+- **Pods**: a Containers card (image, running digest, state, restarts per
+  container), the image in the page header on every tab, environment
+  variables resolved from `valueFrom`/`envFrom`
   references, live log streaming (follow mode reconnecting by itself when the
   connection is dropped by an idle timeout, tail from 100 lines up to the
   whole log, search and filter within the loaded log — Ctrl/Cmd+F, Enter to

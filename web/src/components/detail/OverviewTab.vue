@@ -8,6 +8,7 @@ import { topLevelFields } from "@/utils/topLevelFields"
 
 import ConditionsTable from "./ConditionsTable.vue"
 import ConfigMapDataPanel from "./ConfigMapDataPanel.vue"
+import ContainersCard from "./ContainersCard.vue"
 import EventsCard from "./EventsCard.vue"
 import MetadataCard from "./MetadataCard.vue"
 import NodePodsCard from "./NodePodsCard.vue"
@@ -27,6 +28,10 @@ const isConfigMap = computed(
 
 const isNode = computed(
   () => props.object.kind === "Node" && (props.object.apiVersion ?? "v1") === "v1",
+)
+
+const isPod = computed(
+  () => props.object.kind === "Pod" && (props.object.apiVersion ?? "v1") === "v1",
 )
 
 // Fields outside apiVersion/kind/metadata/spec/status (an Event's type/reason/
@@ -107,6 +112,7 @@ const showStatusSection = computed(
 <template>
   <div class="space-y-4">
     <MetadataCard :object="object" />
+    <ContainersCard v-if="isPod" :object="object" />
 
     <section
       v-if="detailNodes.length > 0"

@@ -9,6 +9,7 @@ import ResourceActions from "@/components/detail/ResourceActions.vue"
 import YamlTab from "@/components/detail/YamlTab.vue"
 import NodeMetricsTab from "@/components/node/NodeMetricsTab.vue"
 import PodEnvTab from "@/components/pod/PodEnvTab.vue"
+import PodImageSummary from "@/components/pod/PodImageSummary.vue"
 import PodLogsTab from "@/components/pod/PodLogsTab.vue"
 import PodMetricsTab from "@/components/pod/PodMetricsTab.vue"
 import PodTerminalTab from "@/components/pod/PodTerminalTab.vue"
@@ -148,6 +149,10 @@ function onDeleted(): void {
       <span v-if="objectNamespace !== undefined" class="text-sm text-slate-400">
         in {{ objectNamespace }}
       </span>
+      <PodImageSummary
+        v-if="kind === 'Pod' && detail.object.value !== null"
+        :object="detail.object.value"
+      />
       <div class="flex-1"></div>
       <ResourceActions
         v-if="detail.object.value !== null"

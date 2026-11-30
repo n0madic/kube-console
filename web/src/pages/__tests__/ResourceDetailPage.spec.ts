@@ -243,3 +243,42 @@ describe("ResourceDetailPage workload Logs tab", () => {
     expect(wrapper.findComponent({ name: "WorkloadLogsTab" }).exists()).toBe(false)
   })
 })
+
+describe("ResourceDetailPage image chip", () => {
+  const POD_WITH_IMAGE: K8sObject = {
+    ...POD,
+    spec: { containers: [{ name: "app", image: "registry.io/team/app:1.2" }] },
+  }
+  const chip = (wrapper: ReturnType<typeof mountPage>) =>
+    wrapper.findComponent({ name: "PodImageSummary" })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    object.value = POD_WITH_IMAGE
+    ownedState.value = { loading: false, error: null, result: null }
+  })
+
+  it("shows the Pod's image in the header", () => {
+    const wrapper = mountPage()
+    expect(chip(wrapper).exists()).toBe(true)
+    expect(chip(wrapper).props("object")).toEqual(POD_WITH_IMAGE)
+  })
+
+  // The point of the chip over the Containers card: it is not an Overview
+  // thing. Logs and Terminal are where "which build is this?" comes up.
+  it("stays in the header on every tab", async () => {
+    const wrapper = mountPage()
+    for (const tab of ["logs", "terminal", "env", "yaml"]) {
+      await selectTab(wrapper, tab)
+      expect(chip(wrapper).exists(), tab).toBe(true)
+    }
+  })
+
+  it("is absent for other kinds and while nothing is loaded", () => {
+    object.value = DEPLOYMENT
+    expect(chip(mountPage()).exists()).toBe(false)
+
+    object.value = null
+    expect(chip(mountPage()).exists()).toBe(false)
+  })
+})
